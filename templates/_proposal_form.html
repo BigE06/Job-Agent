@@ -1,0 +1,16 @@
+﻿<div class="min-w-[260px]" id="mission-{{ mission.id }}-actions">
+  <form hx-post="/missions/{{ mission.id }}/propose"
+        hx-target="#mission-{{ mission.id }}-actions"
+        hx-swap="outerHTML"
+        class="space-y-2">
+    <input type="number" step="0.01" name="rate" placeholder="Your rate (£)" class="border rounded px-2 py-1 w-full" />
+    <input type="text" name="note" placeholder="Note (optional)" class="border rounded px-2 py-1 w-full" />
+    <div class="flex gap-2">
+      <button class="px-3 py-1 bg-indigo-600 text-white rounded">Send</button>
+      <button class="px-3 py-1 border rounded" type="button"
+              hx-get="/missions/{{ mission.id }}/actions"
+              hx-target="#mission-{{ mission.id }}-actions"
+              hx-swap="outerHTML">Cancel</button>
+    </div>
+  </form>
+</div>

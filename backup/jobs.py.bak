@@ -1,0 +1,162 @@
+# app/routers/jobs.py
+from datetime import datetime
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.templating import Jinja2Templates
+from sqlalchemy.orm import Session
+from jinja2 import TemplateNotFound
+
+from app.db import SessionLocal
+from app.models import JobPost, Application
+from app.services.ingest import seed_sample_jobs
+from app.services.rank import rank_job
+from app.services.tailor import draft_cover_letter, regenerate_cover_letter
+from app.services.ingest_ats import run_ingest
+from app.services.pdf import make_cover_letter_pdf_bytes
+from app.utils import uid
+
+templates = Jinja2Templates(directory="templates")
+router = APIRouter()
+
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+# Tweak to your target profile
+PROFILE_KEYWORDS = ["python", "sql", "analytics", "experimentation", "product"]
+
+
+@router.get("/", response_class=HTMLResponse)
+def home(request: Request, db: Session = Depends(get_db)):
+    # Seed demo roles only if the table is empty
+    if db.query(JobPost).count() == 0:
+        seed_sample_jobs(db)
+
+    # Pull jobs and hide any placeholder/example links
+    jobs = (
+        db.query(JobPost)
+        .order_by(JobPost.fetched_at.desc())
+        .all()
+    )
+    jobs = [j for j in jobs if not (j.url and "example.com" in j.url)]
+
+    # Score, sort, trim
+    rows = []
+    for j in jobs:
+        score = rank_job(j, PROFILE_KEYWORDS, location_pref="london")
+        rows.append((j, score))
+    rows.sort(key=lambda x: x[1], reverse=True)
+    rows = rows[:100]
+
+    return templates.TemplateResponse("index.html", {"request": request, "rows": rows})
+
+
+@router.post("/ingest", response_class=HTMLResponse)
+def ingest(db: Session = Depends(get_db)):
+    details = run_ingest(db)
+    lever_bits = ", ".join(f"{k}: {v}" for k, v in details.get("lever", {}).items()) or "—"
+    gh_bits = ", ".join(f"{k}: {v}" for k, v in details.get("greenhouse", {}).items()) or "—"
+    return (
+        f'<span class="text-sm text-gray-700">'
+        f'Ingested {details.get("total", 0)} job(s) '
+        f'• Lever [{lever_bits}] '
+        f'• Greenhouse [{gh_bits}]'
+        f"</span>"
+    )
+
+
+from datetime import datetime  # keep this import near the top
+
+@router.post("/jobs/{job_id}/tailor", response_class=HTMLResponse)
+def tailor(job_id: str, request: Request, db: Session = Depends(get_db)):
+    job = db.get(JobPost, job_id)
+    if not job:
+        return HTMLResponse("<div class='text-red-600'>Job not found.</div>", status_code=404)
+
+    # Build inputs
+    company = job.company or "Company"
+    title = job.title or "Role"
+    requirements_text = (job.requirements or job.description or "")
+    highlights = ["SQL", "Python", "stakeholder comms"]
+
+    # Optional name from .env (safe if missing)
+    try:
+        from app.config import get_settings
+        name = (get_settings().user_full_name or "").strip() or None
+    except Exception:
+        name = None
+
+    # Generate cover letter
+    cl = draft_cover_letter(
+        company,
+        title,
+        requirements_text,
+        highlights,
+        candidate_name=name,  # ignored if None
+    )
+
+    # Save Application with created_at only (your model requires this; no updated_at)
+    now = datetime.utcnow()
+    app_row = Application(
+        id=uid(),
+        user_id="me",
+        job_post_id=job_id,
+        status="prepared",
+        score=None,
+        cover_letter_md=cl,
+        qa_json=None,
+        notes=None,
+        created_at=now,
+    )
+    db.add(app_row)
+    db.commit()
+
+    # Render the apply packet
+    try:
+        html = templates.get_template("_apply_packet.html").render(job=job, cover_letter=cl)
+    except TemplateNotFound:
+        html = (
+            f"<div class='bg-white rounded-xl shadow p-4'>"
+            f"<h3 class='font-semibold'>Apply Packet — {title} at {company}</h3>"
+            f"<pre class='mt-2 whitespace-pre-wrap text-sm'>{cl}</pre>"
+            f"</div>"
+        )
+    return HTMLResponse(html)
+
+
+@router.get("/jobs/{job_id}/packet.pdf")
+def packet_pdf(job_id: str, db: Session = Depends(get_db)):
+    """
+    Generate a simple PDF for the latest prepared application for this job.
+    """
+    job = db.get(JobPost, job_id)
+    if not job:
+        return HTMLResponse("Job not found.", status_code=404)
+
+    # Grab the most recent application tied to this job
+    order_col = getattr(Application, "created_at", Application.id)
+    app = (
+        db.query(Application)
+        .filter(Application.job_post_id == job_id)
+        .order_by(order_col.desc())
+        .first()
+    )
+    if not app or not (app.cover_letter_md or "").strip():
+        return HTMLResponse("No prepared application found yet for this job.", status_code=404)
+
+    pdf_bytes = make_cover_letter_pdf_bytes(
+        company=job.company or "Company",
+        role=job.title or "Role",
+        cover_text=app.cover_letter_md,
+    )
+    fname = f"Apply_Packet_{(job.company or 'Company').strip().replace(' ','_')}_{(job.title or 'Role').strip().replace(' ','_')}.pdf"
+    return StreamingResponse(
+        io.BytesIO(pdf_bytes),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'}
+    )

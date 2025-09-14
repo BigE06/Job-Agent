@@ -1,0 +1,46 @@
+﻿<div class="bg-white rounded-xl shadow p-4" id="mission-{{ m.id }}">
+  <div class="flex items-start justify-between gap-4">
+    <div>
+      <div class="font-semibold">{{ m.title }}</div>
+      <div class="text-sm text-gray-600">
+        Est. {% if m.est_minutes_min %}{{ m.est_minutes_min }}{% else %}?{% endif %}–{% if m.est_minutes_max %}{{ m.est_minutes_max }}{% else %}?{% endif %}m
+        •
+        {% if (m.pay_min_gbp or 0) == 0 %}£0 (portfolio){% else %}£{{ m.pay_min_gbp|default(0) }}–£{{ m.pay_max_gbp|default(0) }}{% endif %}
+      </div>
+      <p class="mt-2 text-sm">{{ m.description_short }}</p>
+    </div>
+
+    <div class="min-w-[220px]" id="mission-{{ m.id }}-actions">
+      {% if just_proposed %}
+        <div class="text-sm text-green-700">Proposal submitted. We’ll notify you when the poster reviews it.</div>
+      {% elif show_form %}
+        <form
+          hx-post="/missions/{{ m.id }}/propose"
+          hx-target="#mission-{{ m.id }}"
+          hx-swap="outerHTML"
+          class="space-y-2"
+        >
+          <input name="rate" type="number" step="1" min="0" placeholder="Your rate (£)" class="w-full border rounded px-2 py-1" />
+          <textarea name="note" rows="3" placeholder="Short note (optional)" class="w-full border rounded px-2 py-1"></textarea>
+          <div class="flex gap-2 justify-end">
+            <button
+              type="button"
+              hx-get="/missions/{{ m.id }}/propose_form"
+              hx-target="#mission-{{ m.id }}"
+              hx-swap="outerHTML"
+              class="px-3 py-1 border rounded"
+            >Cancel</button>
+            <button type="submit" class="px-3 py-1 bg-indigo-600 text-white rounded">Send proposal</button>
+          </div>
+        </form>
+      {% else %}
+        <button
+          hx-get="/missions/{{ m.id }}/propose_form"
+          hx-target="#mission-{{ m.id }}"
+          hx-swap="outerHTML"
+          class="px-3 py-1 rounded bg-indigo-100 hover:bg-indigo-200"
+        >Propose</button>
+      {% endif %}
+    </div>
+  </div>
+</div>

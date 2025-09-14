@@ -1,0 +1,34 @@
+﻿{% extends 'base.html' %}
+{% block content %}
+<h2 class="text-lg font-medium mb-4">Saved applications</h2>
+
+{% if rows|length == 0 %}
+  <div class="text-gray-600">No applications yet. Click <em>Prepare</em> on a job to create one.</div>
+{% else %}
+  <div class="bg-white rounded-xl shadow">
+    <div class="grid grid-cols-12 gap-3 px-4 py-2 text-sm font-medium text-gray-600 border-b">
+      <div class="col-span-5">Role</div>
+      <div class="col-span-3">Company</div>
+      <div class="col-span-2">When</div>
+      <div class="col-span-2 text-right">Actions</div>
+    </div>
+    {% for row in rows %}
+      <div class="grid grid-cols-12 gap-3 px-4 py-3 border-b">
+        <div class="col-span-5">
+          {{ row.job.title or 'Role' }}
+        </div>
+        <div class="col-span-3">
+          {{ row.job.company or 'Company' }}
+        </div>
+        <div class="col-span-2 text-gray-600">
+          {% if row.app.created_at %}{{ row.app.created_at.strftime("%Y-%m-%d %H:%M") }}{% else %}—{% endif %}
+        </div>
+        <div class="col-span-2 text-right flex gap-2 justify-end">
+          <a href="/applications/{{ row.app.id }}" class="px-3 py-1 border rounded hover:bg-gray-50 text-sm">View</a>
+          <a href="/applications/{{ row.app.id }}/docx" class="px-3 py-1 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm">Download .docx</a>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+{% endif %}
+{% endblock %}

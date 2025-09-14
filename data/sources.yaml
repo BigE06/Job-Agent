@@ -1,0 +1,8 @@
+lever:
+  - zapier
+
+greenhouse:
+  - openai
+  - stripe
+  - monzo
+  - deliveroo

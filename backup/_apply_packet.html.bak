@@ -1,0 +1,137 @@
+﻿<div id="packet-{{ job.id }}" class="bg-white rounded-xl shadow p-4">
+  <div class="flex items-center justify-between">
+    <h3 class="font-semibold text-lg">
+      Apply Packet — {{ job.title or 'Role' }} at {{ job.company or 'Company' }}
+    </h3>
+    <div class="flex gap-2">
+      <button class="px-3 py-1 rounded bg-blue-600 text-white" onclick="regen_{{ job.id }}()">Regenerate</button>
+      <button class="px-3 py-1 rounded bg-emerald-600 text-white" onclick="downloadBundle_{{ job.id }}()">Download .zip</button>
+    </div>
+  </div>
+
+  <div class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+    <!-- LEFT: Cover letter -->
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-2">Cover letter (latest)</label>
+      <textarea id="cl_text_{{ app.id }}" class="w-full h-80 p-3 border rounded" spellcheck="false">{{ (app.cover_letter_md or '') | e }}</textarea>
+      <div class="mt-2 flex gap-2">
+        <button class="px-3 py-1 rounded bg-gray-700 text-white" onclick="copyCL_{{ job.id }}()">Copy</button>
+        <a id="dl_txt_{{ job.id }}" class="px-3 py-1 rounded bg-gray-200" download="cover_letter.txt">Download .txt</a>
+      </div>
+    </div>
+
+    <!-- RIGHT: Revisions + Q&A -->
+    <div class="space-y-6">
+      <!-- Revisions -->
+      <div>
+        <div class="flex items-center justify-between">
+          <h4 class="font-medium">Version history</h4>
+        </div>
+        <ul id="rev_list_{{ app.id }}" class="mt-2 space-y-2 max-h-64 overflow-auto border rounded p-2">
+          {% for r in revisions %}
+            <li class="flex items-start justify-between gap-2">
+              <div class="text-sm">
+                <div class="text-gray-700">{{ r.created_at.strftime('%Y-%m-%d %H:%M') if r.created_at else '' }}{% if r.reason %} — {{ r.reason }}{% endif %}</div>
+                <div class="text-gray-500 truncate max-w-[280px]">{{ (r.cover_letter_md or '')[:140] }}</div>
+              </div>
+              <button class="px-2 py-1 text-xs rounded bg-indigo-600 text-white" onclick="restore_{{ app.id }}('{{ r.id }}')">Restore</button>
+            </li>
+          {% else %}
+            <li class="text-sm text-gray-500">No revisions yet.</li>
+          {% endfor %}
+        </ul>
+      </div>
+
+      <!-- Screening Q&A -->
+      <div>
+        <h4 class="font-medium">Screening Q&A</h4>
+        <div id="qa_wrap_{{ app.id }}" class="mt-2 space-y-3">
+          {% set rows = answers if answers and answers|length > 0 else [] %}
+          {% if rows|length == 0 %}
+            {% set defaults = [
+              {'q': 'Why are you a strong fit for this role?', 'a': ''},
+              {'q': 'Share relevant experience with SQL/Python.', 'a': ''},
+              {'q': 'Tell us about a time you improved a process.', 'a': ''}
+            ] %}
+          {% endif %}
+          {% for r in rows %}
+            <div class="space-y-1">
+              <input class="w-full border rounded px-2 py-1" value="{{ (r.question or '') | e }}">
+              <textarea class="w-full border rounded px-2 py-1 h-20">{{ (r.answer or '') | e }}</textarea>
+            </div>
+          {% endfor %}
+          {% if rows|length == 0 %}
+            {% for d in defaults %}
+              <div class="space-y-1">
+                <input class="w-full border rounded px-2 py-1" value="{{ d.q | e }}">
+                <textarea class="w-full border rounded px-2 py-1 h-20"></textarea>
+              </div>
+            {% endfor %}
+          {% endif %}
+        </div>
+        <button class="mt-2 px-3 py-1 rounded bg-teal-600 text-white" onclick="saveQA_{{ app.id }}()">Save Q&A</button>
+        <span id="qa_msg_{{ app.id }}" class="ml-2 text-sm text-gray-600"></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const ta = document.getElementById('cl_text_{{ app.id }}');
+  const dl = document.getElementById('dl_txt_{{ job.id }}');
+  if (ta && dl) {
+    const blob = new Blob([ta.value || ''], {type: 'text/plain'});
+    dl.href = URL.createObjectURL(blob);
+  }
+})();
+
+function copyCL_{{ job.id }}(){
+  const ta = document.getElementById('cl_text_{{ app.id }}');
+  if (!ta) return;
+  ta.select();
+  document.execCommand('copy');
+}
+
+function regen_{{ job.id }}(){
+  fetch('/jobs/{{ job.id }}/regenerate', {method:'POST'})
+    .then(r => r.text()).then(html => {
+      const node = document.getElementById('packet-{{ job.id }}');
+      if (node) { node.outerHTML = html; }
+    }).catch(console.error);
+}
+
+function restore_{{ app.id }}(revId){
+  fetch(/applications/{{ app.id }}/revisions//restore, {method:'POST'})
+    .then(r => r.text()).then(html => {
+      const node = document.getElementById('packet-{{ job.id }}');
+      if (node) { node.outerHTML = html; }
+    }).catch(console.error);
+}
+
+function saveQA_{{ app.id }}(){
+  const wrap = document.getElementById('qa_wrap_{{ app.id }}');
+  const msg = document.getElementById('qa_msg_{{ app.id }}');
+  const blocks = wrap ? wrap.children : [];
+  const qa = [];
+  for (let i=0;i<blocks.length;i++){
+    const inputs = blocks[i].querySelectorAll('input, textarea');
+    if (inputs.length === 2){
+      const q = inputs[0].value.trim();
+      const a = inputs[1].value.trim();
+      if (q && a){ qa.push({q, a}); }
+    }
+  }
+  fetch('/applications/{{ app.id }}/qa', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({qa})
+  }).then(r => r.text()).then(t => {
+    if (msg){ msg.textContent = 'Saved.'; setTimeout(()=>msg.textContent='', 2000); }
+  }).catch(console.error);
+}
+
+function downloadBundle_{{ job.id }}(){
+  window.location = '/applications/{{ app.id }}/bundle';
+}
+</script>
