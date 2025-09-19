@@ -1,0 +1,19 @@
+﻿<div id="admin-table">
+  <table class="mt-4 w-full bg-white rounded-xl shadow overflow-hidden">
+    <thead class="bg-gray-50">
+      <tr>
+        <th class="text-left p-2">Mission</th>
+        <th class="text-left p-2">Proposed rate</th>
+        <th class="text-left p-2">Status</th>
+        <th class="text-left p-2">Actions</th>
+      </tr>
+    </thead>
+    <tbody id="proposal-rows">
+      {% for p in rows %}
+        {% include "_proposal_row.html" %}
+      {% else %}
+        <tr><td colspan="4" class="p-4 text-gray-500">No proposals.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

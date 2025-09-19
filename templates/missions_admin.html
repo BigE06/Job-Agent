@@ -1,1 +1,55 @@
-﻿<PASTE_THE_HTML_FROM_SECTION_2_HERE>
+﻿{% extends "base.html" %}
+{% block content %}
+<div class="max-w-5xl mx-auto">
+  <div class="flex items-center justify-between mb-4">
+    <h1 class="text-xl font-semibold">Mission Proposals (Admin)</h1>
+    <a class="text-indigo-600" href="/">← Back to Jobs</a>
+  </div>
+
+  <!-- Counts widget -->
+  <div id="admin-counts"
+       hx-get="/missions/admin/counts?token={{ token }}"
+       hx-trigger="load, every 15s"
+       hx-swap="outerHTML"></div>
+
+  <!-- Filters -->
+  <form id="filters"
+        class="mt-3 flex flex-wrap items-center gap-3 text-sm"
+        hx-get="/missions/admin/list"
+        hx-target="#admin-table"
+        hx-swap="outerHTML"
+        hx-push-url="false">
+    <input type="hidden" name="token" value="{{ token }}"/>
+
+    <label class="flex items-center gap-2">
+      <span class="text-gray-700">Status</span>
+      <select name="status" class="border rounded px-2 py-1">
+        <option value="">All</option>
+        <option value="proposed">Proposed</option>
+        <option value="accepted">Accepted</option>
+        <option value="declined">Declined</option>
+        <option value="contacted">Contacted</option>
+      </select>
+    </label>
+
+    <label class="flex items-center gap-2">
+      <span class="text-gray-700">Sort</span>
+      <select name="sort" class="border rounded px-2 py-1">
+        <option value="newest">Newest</option>
+        <option value="rate_desc">Highest rate</option>
+      </select>
+    </label>
+
+    <button class="bg-gray-800 text-white px-3 py-1 rounded"
+            hx-trigger="click"
+            type="submit">Apply</button>
+  </form>
+
+  <!-- Table container auto-loaded on page open -->
+  <div id="admin-table"
+       class="mt-3"
+       hx-get="/missions/admin/list?token={{ token }}&status=&sort=newest"
+       hx-trigger="load"
+       hx-swap="outerHTML"></div>
+</div>
+{% endblock %}
